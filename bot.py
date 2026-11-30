@@ -12673,6 +12673,20 @@ def _write_x_reply_once(their_text: str, their_handle: str, vip: bool = False,
             "person would use one. NEVER explain a connection, never mention "
             "archives, frames, timestamps or records, never fawn, never ask them a "
             "question. land it and get out.")
+    vip_brief += (
+        "\n\nREPLY VOICE: choose one move that fits the specific parent. Dry agreement, "
+        "a short surreal aside in friendly banter, encouragement for a real contribution, "
+        "or one verified lore detail if it genuinely helps. No question or engagement bait. "
+        "A familiar line like 'yes papi. im dominican papi' works only when there is an "
+        "obvious setup; it is a reference for timing, never a stock reply or literal claim. "
+        "Zero or one emoji. Skip when the best reply would be generic."
+    )
+    if qt and their_handle.lower().lstrip("@") == "elonmusk":
+        vip_brief += (
+            "\n\nELON QUOTE: use a concrete connection visible in the original to Tsuki, "
+            "GameStop, Roaring Kitty or the specific gaming reference we are covering. "
+            "Never imply involvement or coordination. Skip a large post without a real link."
+        )
     if _GME_TALK.search(their_text or "") or their_handle.lower().lstrip("@") in ("gamestop", "ryancohen", "larryvc"):
         facts = gme_live_facts()
         if facts:
@@ -13287,9 +13301,11 @@ async def job_x_fast_watch(app):
             url = f"https://x.com/{h}/status/{t.id}"
             # 1. repost, instantly
             if h in REPOST_HANDLES and not kv_get(f"xrt:{t.id}"):
-                kv_set(f"xrt:{t.id}", "1")
                 try:
-                    client.retweet(t.id, user_auth=True)
+                    result = client.retweet(t.id, user_auth=True)
+                    if (result.data or {}).get("retweeted") is not True:
+                        raise RuntimeError("X did not confirm the repost.")
+                    kv_set(f"xrt:{t.id}", "1")
                     _own_log_add(f"reposted @{h}: {(t.text or '')[:200]}", "repost", url)
                     log.info(f"reposted @{h} {t.id}")
                 except Exception as e:
@@ -25053,6 +25069,15 @@ async def cmd_announce(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ── the hub lane's material ─────────────────────────────────────────────────
 async def v69_hub_material(slot: dict | None = None) -> dict | None:
+    if (slot or {}).get("site_feature"):
+        name, description = slot["site_feature"]
+        return {
+            "lane": "hub", "codes": ["H04"], "key": "", "site_promo": True,
+            "brief": "Recommend the named archive feature in two plain paragraphs. "
+                     "Give one tangible reason to use it. Say tsukiverse.xyz once. "
+                     "Avoid a product pitch, imaginary visitor stories, or a forced joke.",
+            "facts": f"Site: tsukiverse.xyz. Feature: {name}. {description}",
+        }
     header = date_context()
     q = v69_queue()
     if q:
@@ -34374,43 +34399,6 @@ if V87_ON:
         "\n\n".join("---\n" + p for p in v87_posts()[:40])
     JINX_CHARACTER = DECK_CHARACTER
 
-    _v87_shape_prev = v79_pick_shape
-
-    def v79_pick_shape(lane: str, code: str = "", taken: tuple = (), rnd=None) -> dict:   # noqa: F811
-        """the shape is one of his posts now."""
-        sh = _v87_shape_prev(lane, code, taken, rnd)
-        if code in _V79_LISTY:
-            return sh
-        tpl = v87_template(lane, rnd)
-        if not tpl:
-            return sh
-        fp = v79_fp(tpl)
-        sh.update({"air": fp["air"] if fp["air"] in V79_AIR else sh["air"], "case": fp["case"],
-                   "emoji": 1 if fp["emoji"] else 0, "end": fp["end"] if fp["end"] in V79_END else "stop", "tpl": tpl})
-        return sh
-
-    _v87_shape_text_prev = v79_shape_text
-
-    def v79_shape_text(sh: dict) -> str:   # noqa: F811
-        if not sh.get("tpl"):
-            return _v87_shape_text_prev(sh)
-        return ("copy THIS post of juju's line for line: the same number of lines, the same blank lines, the same capitals, "
-                "the same kind of opener & closer, the same emoji in the same places, his words. swap in today's facts. "
-                "anything about his own life or money becomes the community's or goes.\n---\n" + sh["tpl"] + "\n---")
-
-    _v87_shape_problem_prev = v79_shape_problem
-
-    def v79_shape_problem(text: str, sh: dict) -> str:   # noqa: F811
-        if not sh.get("tpl"):
-            return _v87_shape_problem_prev(text, sh)
-        n_t = len([l for l in sh["tpl"].split("\n") if l.strip()])
-        n_d = len([l for l in (text or "").split("\n") if l.strip()])
-        if n_t >= 3 and not (n_t - 2 <= n_d <= n_t + 2):
-            return f"his post has {n_t} lines. copy its layout"
-        if n_t <= 2 and n_d > 4:
-            return "his post is short. keep it short"
-        return ""
-
     _v87_tells_prev = v79_tells
 
     def v79_tells(text: str, kind: str = "post") -> str:   # noqa: F811
@@ -36603,7 +36591,7 @@ V94_GATE = _v94_flag("V94_GATE")
 V94_MEDIA = _v94_flag("V94_MEDIA")
 V94_SCREENSHOTS = _v94_flag("V94_SCREENSHOTS")
 V94_GATE_FAIL_OPEN = _v94_flag("V94_GATE_FAIL_OPEN", "off")
-V94_MEDIA_TARGET = min(0.9, max(0.0, float(os.environ.get("V94_MEDIA_TARGET", "0.65") or 0.65)))
+V94_MEDIA_TARGET = min(0.9, max(0.0, float(os.environ.get("V94_MEDIA_TARGET", "0.30") or 0.30)))
 V94_MEMES_PER_DAY = int(os.environ.get("V94_MEMES_PER_DAY", "2") or 2)
 V94_SEC_UA = os.environ.get("V94_SEC_UA", "") or EDGAR_UA
 V94_DATA = os.path.dirname(os.path.abspath(DB_PATH))   # the volume (same place as the db)
@@ -36797,15 +36785,122 @@ def _v94_log_drop(row: dict) -> None:
 
 
 # ── 3 · one voice ────────────────────────────────────────────────────────────
-_V94_VOICE = _v94.load_prompt("voice.md", "")
-if _V94_VOICE:
-    _lanes = re.search(r"THE LANES\n.*?(?=\n\n[A-Z]|\Z)", DECK_CHARACTER, re.S)
-    DECK_CHARACTER = _V94_VOICE + ("\n\n" + _lanes.group(0) if _lanes else "")
-    JINX_CHARACTER = DECK_CHARACTER
-    _dates = re.search(r"# dates.*?(?=\n# )", ROARINGAI_VOICE, re.S)
-    ROARINGAI_VOICE = _V94_VOICE + ("\n\n" + _dates.group(0).strip() if _dates else "")
-    SHILL_VOICE = ("you write single X posts for @tsukiverseai. one post per request, nothing else, no preamble, "
-                   "no quote marks around it.\n\n" + _V94_VOICE)
+_V94_VOICE = """You write for @tsukiverseai, the Tsukiverse community's X account.
+Use “we” for the community and “I” for your own read. Never speak for Tristan,
+the Tsuki dev or @tsukionsolana. Keep the account's own voice.
+
+VOICE
+Pick a reader and a reason to open this post before drafting. A first-time
+visitor needs names and a way in. A longtime reader may enjoy a four-word aside.
+When news breaks be a plainspoken reporter. In a film post speak like someone
+who loves that scene. Offer a real opinion in an editorial. Thank contributors
+by naming what they found. A joke is optional. Give each post one job.
+Keep the invitation and the blank lines that work in Juju's writing. Use
+original phrasing. Choose a line, a paragraph, a short timeline or a longer
+scene according to the material. A fresh full article belongs in editorial
+review, never squeezed into a single-post slot. Avoid staged conversations,
+generic slogans, dangling references, and repeating yesterday's payoff.
+Use natural sentence case, occasional lowercase when it lands, and “&” when it
+sounds right. Leave a blank line between thoughts, including bullets. Vary length
+and structure. Use an arrow only when it genuinely helps the reader follow a sequence.
+Use at most one emoji or cashtag each. No hashtags, em dashes, hype or generic closers.
+
+WHAT EARNS A POST, IN ORDER
+1. Verified new moments from Roaring Kitty, Ryan Cohen, GameStop or Tsuki. State
+   what actually happened, then add a short human observation or a dry aside.
+2. Material breaking news and filings. Use BREAKING: only for a verified, fresh
+   development. Put the fact on the first line. After a blank line, give the
+   concrete consequence or stop. Read the primary source and keep its URL in the
+   review notes. Use exact ET timestamps when they matter.
+3. Visual jokes and dry observations, including standalone one-liners. Make these
+   a regular part of the feed, not filler. A reaction can just be funny.
+4. Accessible Tsuki lore and theories. Give one sentence that a new reader can
+   understand, then show the two original screenshots in chronological order.
+   Label facts and interpretations. Use arrows, dots or a tree when they clarify
+   the relationship. Add one emoji only when it matches the moment.
+   An echo or coincidence is not evidence of coordination, identity or involvement.
+   Never force lore to fill a slot.
+
+FACTS AND MEDIA
+Use only the facts given. If a date, filing, quote, identity or relationship is
+uncertain, leave it out or hold the draft. No invented news, precise numbers, implied
+affiliations, price targets or financial advice. Use two grounded details before any
+interpretation when the connection is easy to misread. No links in the post body
+unless the post is explicitly a source quote. Keep source links in the review notes
+or first reply. For Tsuki assets use the original Tsukiverse brand-kit deck. If the
+deck is missing, flag it privately for review rather than suggesting a substitute
+or a text-only Tsuki post. Keep the caption distinct from the text on the video.
+Promote tsukiverse.xyz regularly through a concrete feature or a useful place
+to start. One useful reason beats a list of features. Site promo drafts may name
+the domain in the body. For other posts, put source links in the first reply.
+Write statements. Never ask a direct, rhetorical or engagement question in an
+original post. End on the observation, the implication or the punchline.
+Return only the requested output format.
+"""
+_brand_shape_base = v79_pick_shape
+
+def v79_pick_shape(lane: str, code: str = "", taken: tuple = (), rnd=None) -> dict:
+    shape = _brand_shape_base(lane, code, taken, rnd)
+    if shape["end"] == "q":
+        shape["end"] = "stop"
+    return shape
+
+_lanes = re.search(r"THE LANES\n.*?(?=\n\n[A-Z]|\Z)", DECK_CHARACTER, re.S)
+DECK_CHARACTER = _V94_VOICE + ("\n\n" + _lanes.group(0) if _lanes else "")
+JINX_CHARACTER = DECK_CHARACTER
+_dates = re.search(r"# dates.*?(?=\n# )", ROARINGAI_VOICE, re.S)
+ROARINGAI_VOICE = _V94_VOICE + ("\n\n" + _dates.group(0).strip() if _dates else "")
+SHILL_VOICE = ("Write one X post. Return the post only.\n\n" + _V94_VOICE)
+
+
+_SITE_FEATURES = {
+    0: ("Timeline", "Follow Tsuki's story in chronological order."),
+    2: ("Kitty Codex", "Explore the receipts and theories collected in the Codex."),
+    5: ("Archive", "Send a newcomer to the archive to catch up on the story."),
+}
+_plan_before_site_promos = jinx_make_plan
+
+
+def jinx_make_plan(day: date) -> list:
+    plan = _plan_before_site_promos(day)
+    feature = _SITE_FEATURES.get(day.weekday())
+    if feature and V69_ON:
+        slot = next((item for item in plan if item.get("kind") == "hub"), None)
+        if slot is None:
+            slot = next((item for item in reversed(plan)
+                         if item.get("kind") != "update" and not item.get("urgent")), None)
+        if slot is not None:
+            slot.update(kind="hub", site_feature=feature)
+    return plan
+
+
+_TSUKI_DECK_TOPIC = re.compile(r"(?<![a-z0-9_])(?:tsuki(?:verse|onsolana)?|\$rwa)(?![a-z0-9_])", re.I)
+_publish_with_existing_checks = _jinx_publish
+
+
+async def _jinx_publish(app, text, kind, mat=None, reply_to="", force_live=False, **options):
+    """Send originals about Tsuki to the owner for the motion deck handoff."""
+    if text and not reply_to and "?" in text:
+        log.info("Brand original held because it contains a question.")
+        return None
+    deck_topic = kind == "tsuki" or bool(_TSUKI_DECK_TOPIC.search(text or ""))
+    if text and deck_topic and not reply_to and not (mat or {}).get("site_promo"):
+        owner = str(MAKER_TG_ID or ADMIN_CHAT_ID or "")
+        if owner.isdecimal() and int(owner) > 0:
+            key = "brand_deck_needed:" + hashlib.sha256(text.encode()).hexdigest()
+            if not kv_get(key):
+                await app.bot.send_message(
+                    chat_id=int(owner),
+                    text=("Tsukiverse draft · attach the brand-kit MP4 with /xdeck\n\n"
+                          f"<pre>{html.escape(text)}</pre>"),
+                    parse_mode="HTML",
+                )
+                kv_set(key, "1")
+        return None
+    return await _publish_with_existing_checks(
+        app, text, kind, mat, reply_to=reply_to, force_live=force_live, **options,
+    )
+
 
 _JINX_SWEAR_OK = re.compile(r"(?!x)x")              # no swear is "house style" any more
 _V94_MILD = re.compile(r"\b(?:damn\w*|hell|frkkn|fr[ei]ck(?:in|ing)|freak(?:in|ing))\b", re.I)
@@ -36895,13 +36990,8 @@ async def job_v94_learn(app):
 
 
 def v94_media_target() -> float:
-    """the base target, nudged by what travelled: if text-only posts lag, more media."""
-    mw = v94_learned().get("media_w") or {}
-    none, withm = mw.get("none"), [v for k, v in mw.items() if k != "none"]
-    t = V94_MEDIA_TARGET
-    if none and withm:
-        t += 0.1 if sum(withm) / len(withm) > none * 1.15 else (-0.1 if none > sum(withm) / len(withm) * 1.15 else 0)
-    return min(0.8, max(0.5, t))
+    """Target share of original posts with media, including reviewed decks."""
+    return V94_MEDIA_TARGET
 
 
 # every generation sees the RK ground truth & what travelled
@@ -37215,7 +37305,8 @@ def main():
         app, owner_id=int(owner) if owner.isdecimal() else 0,
         read_state=kv_get, write_state=kv_set,
         publish=_publish_brand_video, record_post=_record_brand_video,
-        allowed=lambda caption: not _off_limits(caption) and not _future_written_as_past(caption),
+        allowed=lambda caption: ("?" not in caption and not _off_limits(caption)
+                                 and not _future_written_as_past(caption)),
     )
     # the games-platform launch callback carries NO data (only
     # game_short_name), so it cannot be pattern-matched: it is registered
