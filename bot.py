@@ -37136,6 +37136,24 @@ def v55_register(app, scheduler, ny_tz):   # noqa: F811
 
 
 
+def _publish_brand_video(filename, caption, before_create):
+    if not X_ENABLED:
+        raise RuntimeError("X credentials are unavailable.")
+    import tweepy
+    from brand_video import publish_video
+
+    auth = tweepy.OAuth1UserHandler(
+        X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET,
+    )
+    return publish_video(_x_client(), tweepy.API(auth, timeout=30), filename,
+                         caption, before_create)
+
+
+def _record_brand_video(caption, url):
+    _remember_own(caption, kind="brand-video", tid=url.rsplit("/", 1)[-1])
+    _own_log_add(caption, "brand-video", url)
+
+
 def main():
     init_db()
     threading.Thread(target=run_ping_server, daemon=True).start()
@@ -37190,6 +37208,15 @@ def main():
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:"))
     app.add_handler(CallbackQueryHandler(shill_callback, pattern=r"^shill:"))
     app.add_handler(CallbackQueryHandler(sitewatch_callback, pattern=r"^sw:"))
+    from brand_video import register as register_brand_video
+
+    owner = str(MAKER_TG_ID or ADMIN_CHAT_ID or "")
+    register_brand_video(
+        app, owner_id=int(owner) if owner.isdecimal() else 0,
+        read_state=kv_get, write_state=kv_set,
+        publish=_publish_brand_video, record_post=_record_brand_video,
+        allowed=lambda caption: not _off_limits(caption) and not _future_written_as_past(caption),
+    )
     # the games-platform launch callback carries NO data (only
     # game_short_name), so it cannot be pattern-matched: it is registered
     # last and ignores anything that is not a game launch.
