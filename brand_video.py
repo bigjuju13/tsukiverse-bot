@@ -78,6 +78,9 @@ def publish_video(client, api, filename, caption, before_create):
     try:
         identity = client.get_me(user_auth=True).data
     except TweepyException as error:
+        detail = str(error)
+        if detail.startswith("today's budget:"):
+            raise UploadFailure(detail) from None
         raise UploadFailure(f"X account verification failed ({_x_status(error)}).") from None
     if not identity or identity.username.casefold() != HANDLE:
         raise UploadFailure("X credentials do not belong to @tsukiverseai.")
@@ -144,7 +147,7 @@ def register(app, *, owner_id, read_state, write_state, publish, allowed, record
         else:
             await message.reply_video(video.file_id, supports_streaming=True, **card)
 
-    async def approve(update, context):
+    async def xdeck_callback(update, context):
         query = update.callback_query
         if not owner(update):
             await query.answer("Owner only.")
@@ -199,4 +202,4 @@ def register(app, *, owner_id, read_state, write_state, publish, allowed, record
         filters.ChatType.PRIVATE & (filters.VIDEO | filters.Document.VIDEO)
         & filters.CaptionRegex(r"^/xdeck(?:@\w+)?(?:\s|$)"), queue,
     ))
-    app.add_handler(CallbackQueryHandler(approve, pattern=r"^xdeck:\d+:\d+$"))
+    app.add_handler(CallbackQueryHandler(xdeck_callback, pattern=r"^xdeck:\d+:\d+$"))
